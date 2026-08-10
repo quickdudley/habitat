@@ -623,6 +623,7 @@ void Habitat::ReadyToRun() {
     specifier.AddString("type", "contact");
     specifier.AddBool("dregs", true);
     rq.AddSpecifier(&specifier);
+    rq.AddBool("includeKey", true);
     while (!BMessenger(graph).IsValid())
       snooze(500000);
     rq.AddMessenger("target", BMessenger(graph));

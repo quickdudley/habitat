@@ -35,6 +35,42 @@ std::set<BString> ContactSelection::combine() const {
   return result;
 }
 
+namespace {
+
+void doMark(const BString msgHash, BMessenger db) {
+  BMessage setter(B_SET_PROPERTY);
+  BMessage data;
+  data.AddBool("processed", true);
+  setter.AddMessage("data", &data);
+  setter.AddSpecifier("Post", msgHash);
+  db.SendMessage(&setter);
+}
+
+class AsyncMark : public BHandler {
+public:
+  AsyncMark(const BString &msgHash, BMessenger db);
+  void MessageReceived(BMessage *msg) override;
+
+private:
+  BString msgHash;
+  BMessenger db;
+};
+
+AsyncMark::AsyncMark(const BString &msgHash, BMessenger db)
+    :
+    msgHash(msgHash),
+    db(db) {}
+
+void AsyncMark::MessageReceived(BMessage *msg) {
+  if (msg->what == B_REPLY) {
+    if (int32 err; msg->FindInt32("error", &err) != B_OK || err == B_OK)
+      doMark(this->msgHash, this->db);
+  }
+  this->Looper()->RemoveHandler(this);
+  delete this;
+}
+} // namespace
+
 ContactLinkState::ContactLinkState()
     :
     following(false),
@@ -202,31 +238,23 @@ void ContactGraph::logContact(BMessage *message) {
       linkName << ":";
       linkName << contact;
       setter.AddSpecifier("Contact", linkName);
-      BMessage reply;
-      status_t err;
       if (this->loaded)
         this->SendNotices('CTAC');
-      if (this->store.SendMessage(&setter, &reply) == B_OK &&
-          (reply.FindInt32("error", &err) != B_OK || err == B_OK)) {
-        goto mark;
+      BMessenger reply;
+      if (BString msgHash; message->FindString("cypherkey", &msgHash) == B_OK) {
+        auto handler = new AsyncMark(msgHash, this->db);
+        this->Looper()->AddHandler(handler);
+        reply = BMessenger(handler);
       }
+      this->store.SendMessage(&setter, reply);
     } else {
       goto mark;
     }
   }
   if (false) {
   mark:
-    BMessage setter2(B_SET_PROPERTY);
-    BMessage data2;
-    data2.AddBool("processed", true);
-    setter2.AddMessage("data", &data2);
-    unsigned char msgHash[crypto_hash_sha256_BYTES];
-    {
-      JSON::RootSink rootSink(std::make_unique<JSON::Hash>(msgHash));
-      JSON::fromBMessage(&rootSink, message);
-    }
-    setter2.AddSpecifier("Post", messageCypherkey(msgHash));
-    this->db.SendMessage(&setter2);
+    if (BString msgHash; message->FindString("cypherkey", &msgHash) == B_OK)
+      doMark(msgHash, this->db);
   }
 }
 
