@@ -445,6 +445,8 @@ BString messageCypherkey(unsigned char hash[crypto_hash_sha256_BYTES]) {
 }
 
 void SSBDatabase::DispatchMessage(BMessage *message, BHandler *handler) {
+  if (this->database == NULL)
+    this->lateInit();
   {
     auto count = this->MessageQueue()->CountMessages();
     if (count > 0) {
@@ -465,11 +467,14 @@ void SSBDatabase::DispatchMessage(BMessage *message, BHandler *handler) {
 
 SSBDatabase::SSBDatabase(std::function<sqlite3 *()> dbOpen)
     :
-    BLooper("SSB message database", 8192, 512),
-    database(dbOpen()), // TODO: Initialize this in our own thread
+    BLooper("SSB message database"),
     dbOpen(std::move(dbOpen)) {
   if (runningDB == NULL)
     runningDB = this;
+}
+
+void SSBDatabase::lateInit() {
+  this->database = this->dbOpen();
   sqlite3_prepare_v2(database,
                      "SELECT rowid, body FROM unprocessed "
                      "ORDER BY rowid LIMIT 1",
@@ -484,6 +489,12 @@ SSBDatabase::SSBDatabase(std::function<sqlite3 *()> dbOpen)
   notify.AddPointer("channel", this->backlog);
   notify.AddBool("clogged", true);
   BMessenger(be_app).SendMessage(&notify);
+  for (int i = this->CountHandlers(); i >= 0; i--) {
+  	if (auto feed = dynamic_cast<SSBFeed *>(this->HandlerAt(i))) {
+  	  feed->load();
+  	}
+  }
+  this->loadFeeds();
 }
 
 SSBDatabase::~SSBDatabase() {

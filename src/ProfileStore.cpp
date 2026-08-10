@@ -1,13 +1,12 @@
 #include "ProfileStore.h"
 #include "Connection.h"
+#include "Post.h"
 #include <Messenger.h>
 #include <String.h>
 #include <cstring>
 #include <set>
 
-ProfileStore::ProfileStore(sqlite3 *database)
-    :
-    database(database) {}
+ProfileStore::ProfileStore() {}
 
 enum { kProfile };
 
@@ -49,6 +48,12 @@ void ProfileStore::MessageReceived(BMessage *message) {
     propertyInfo.FindMatch(message, index, &specifier, what, property, &match);
     switch (match) {
     case kProfile: {
+        sqlite3 *database = NULL;
+        if (auto dbLooper = dynamic_cast<SSBDatabase *>(this->Looper())) {
+        	database = dbLooper->database;
+        }
+      if (!database)
+        goto sendReply;
       BString name = specifier.GetString("name");
       std::set<BString> authors;
       bool direct = validateCypherkey(name);
@@ -56,8 +61,8 @@ void ProfileStore::MessageReceived(BMessage *message) {
       if (direct) {
         authors.emplace(name);
       } else {
-        sqlite3_exec(this->database, "BEGIN TRANSACTION;", NULL, NULL, NULL);
-        sqlite3_prepare_v2(this->database,
+        sqlite3_exec(database, "BEGIN TRANSACTION;", NULL, NULL, NULL);
+        sqlite3_prepare_v2(database,
                            "SELECT author FROM profiles "
                            "WHERE type = ? "
                            "AND property = 'name' "
@@ -75,9 +80,8 @@ void ProfileStore::MessageReceived(BMessage *message) {
         }
         sqlite3_finalize(qry);
       }
-      // TODO: persist isFixedSize
       sqlite3_prepare_v2(
-          this->database,
+          database,
           "SELECT property, type, value, fixedsize FROM profiles "
           "WHERE author = ?",
           -1, &qry, NULL);
@@ -98,11 +102,12 @@ void ProfileStore::MessageReceived(BMessage *message) {
       }
       sqlite3_finalize(qry);
       if (!direct)
-        sqlite3_exec(this->database, "END TRANSACTION;", NULL, NULL, NULL);
+        sqlite3_exec(database, "END TRANSACTION;", NULL, NULL, NULL);
     } break;
     default:
       return BHandler::MessageReceived(message);
     }
+sendReply:
     reply.AddInt32("error", error);
     reply.AddString("message", strerror(error));
     if (message->ReturnAddress().IsValid())
@@ -130,16 +135,22 @@ void ProfileStore::MessageReceived(BMessage *message) {
           content.FindString("about", &about) != B_OK || about != author) {
         goto super;
       }
+        sqlite3 *database = NULL;
+        if (auto dbLooper = dynamic_cast<SSBDatabase *>(this->Looper())) {
+        	database = dbLooper->database;
+        }
+        if (!database)
+          return;
       std::set<BString> toInsert;
       std::set<BString> toUpdate;
       bool successful = true;
-      sqlite3_exec(this->database, "BEGIN TRANSACTION;", NULL, NULL, NULL);
+      sqlite3_exec(database, "BEGIN TRANSACTION;", NULL, NULL, NULL);
       {
         int32 index = 0;
         char *attrname;
         type_code attrtype;
         sqlite3_stmt *qry;
-        sqlite3_prepare_v2(this->database,
+        sqlite3_prepare_v2(database,
                            "SELECT sequence FROM profiles WHERE author = ? "
                            "AND property = ?",
                            -1, &qry, NULL);
@@ -171,7 +182,7 @@ void ProfileStore::MessageReceived(BMessage *message) {
       }
       if (!toInsert.empty()) {
         sqlite3_stmt *qry;
-        sqlite3_prepare_v2(this->database,
+        sqlite3_prepare_v2(database,
                            "INSERT INTO profiles(author, property, sequence, "
                            "type, value, fixedsize) "
                            "VALUES(?, ?, ?, ?, ?, ?)",
@@ -201,7 +212,7 @@ void ProfileStore::MessageReceived(BMessage *message) {
       if (!toUpdate.empty()) {
         sqlite3_stmt *qry;
         sqlite3_prepare_v2(
-            this->database,
+            database,
             "UPDATE profiles SET sequence = ?, type = ?, value = ? "
             "WHERE author = ? "
             "AND property = ?",
@@ -232,7 +243,7 @@ void ProfileStore::MessageReceived(BMessage *message) {
             message->FindString("cypherkey", &cypherkey) == B_OK) {
           sqlite3_stmt *qry;
           sqlite3_prepare_v2(
-              this->database,
+              database,
               "UPDATE messages SET processed = 1 WHERE cypherkey = ?", -1, &qry,
               NULL);
           sqlite3_bind_text(qry, 1, cypherkey.String(), cypherkey.Length(),
@@ -241,7 +252,7 @@ void ProfileStore::MessageReceived(BMessage *message) {
           sqlite3_finalize(qry);
         }
       }
-      sqlite3_exec(this->database, "END TRANSACTION;", NULL, NULL, NULL);
+      sqlite3_exec(database, "END TRANSACTION;", NULL, NULL, NULL);
     } else {
       goto super;
     }

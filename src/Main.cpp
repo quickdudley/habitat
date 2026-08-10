@@ -166,13 +166,13 @@ Habitat::Habitat(void)
     this->databaseLooper =
         new SSBDatabase([settings]() { return migrateToSqlite(settings); });
   }
+  // TODO: Move 'own feed' initialization to `SSBDatabase::lateInit()` too.
   this->ownFeed = new OwnFeed(this->myId.get());
   this->databaseLooper->AddHandler(this->ownFeed);
-  this->ownFeed->load();
-  this->databaseLooper->loadFeeds();
   this->RegisterLooper(this->databaseLooper);
   this->contactStore = new ContactStore(this->databaseLooper->database);
   this->databaseLooper->AddHandler(this->contactStore);
+  BMessenger(this->databaseLooper).SendMessage('INIT');
   // Open main window
   this->mainWindow = new MainWindow(this->databaseLooper);
   this->mainWindow->Show();
@@ -628,7 +628,7 @@ void Habitat::ReadyToRun() {
     rq.AddMessenger("target", BMessenger(graph));
     BMessageRunner::StartSending(this->databaseLooper, &rq, 500000, 1);
   }
-  this->profileStore = new ProfileStore(this->databaseLooper->database);
+  this->profileStore = new ProfileStore();
   this->databaseLooper->Lock();
   this->databaseLooper->AddHandler(this->profileStore);
   this->databaseLooper->Unlock();

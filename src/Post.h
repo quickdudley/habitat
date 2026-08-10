@@ -50,9 +50,10 @@ private:
   friend class SSBFeed;
   friend class QueryBacked;
   bool runCheck(BMessage *msg);
+  void lateInit();
 
 public:
-  sqlite3 *database;
+  sqlite3 *database = NULL;
 
 private:
   std::function<sqlite3 *()> dbOpen;
