@@ -616,19 +616,7 @@ void Habitat::ReadyToRun() {
     BMessenger(this->contactStore).SendMessage(&getter, BMessenger(graph));
   }
   // TODO: Move this into a method on `ContactGraph`
-  {
-    BMessage rq(B_GET_PROPERTY);
-    BMessage specifier('CPLX');
-    specifier.AddString("property", "Post");
-    specifier.AddString("type", "contact");
-    specifier.AddBool("dregs", true);
-    rq.AddSpecifier(&specifier);
-    rq.AddBool("includeKey", true);
-    while (!BMessenger(graph).IsValid())
-      snooze(500000);
-    rq.AddMessenger("target", BMessenger(graph));
-    BMessageRunner::StartSending(this->databaseLooper, &rq, 500000, 1);
-  }
+
   this->profileStore = new ProfileStore();
   this->databaseLooper->Lock();
   this->databaseLooper->AddHandler(this->profileStore);

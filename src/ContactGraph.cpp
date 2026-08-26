@@ -140,7 +140,18 @@ void ContactGraph::MessageReceived(BMessage *message) {
         }
         aIndex++;
       }
-      this->loaded = true;
+      if (!this->loaded) {
+        this->loaded = true;
+        BMessage rq(B_GET_PROPERTY);
+        BMessage specifier('CPLX');
+        specifier.AddString("property", "Post");
+        specifier.AddString("type", "contact");
+        specifier.AddBool("dregs", true);
+        rq.AddSpecifier(&specifier);
+        rq.AddBool("includeKey", true);
+        rq.AddMessenger("target", BMessenger(this));
+        this->db.SendMessage(&rq);
+      }
       this->SendNotices('CTAC');
     }
     break;
