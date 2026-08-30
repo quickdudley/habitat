@@ -48,20 +48,19 @@ void ProfileStore::MessageReceived(BMessage *message) {
     propertyInfo.FindMatch(message, index, &specifier, what, property, &match);
     switch (match) {
     case kProfile: {
-        sqlite3 *database = NULL;
-        if (auto dbLooper = dynamic_cast<SSBDatabase *>(this->Looper())) {
-        	database = dbLooper->database;
-        }
+      sqlite3 *database = NULL;
+      if (auto dbLooper = dynamic_cast<SSBDatabase *>(this->Looper()))
+        database = dbLooper->database;
       if (!database)
         goto sendReply;
       BString name = specifier.GetString("name");
       std::set<BString> authors;
       bool direct = validateCypherkey(name);
       sqlite3_stmt *qry;
+      sqlite3_exec(database, "BEGIN TRANSACTION;", NULL, NULL, NULL);
       if (direct) {
         authors.emplace(name);
       } else {
-        sqlite3_exec(database, "BEGIN TRANSACTION;", NULL, NULL, NULL);
         sqlite3_prepare_v2(database,
                            "SELECT author FROM profiles "
                            "WHERE type = ? "
@@ -101,13 +100,12 @@ void ProfileStore::MessageReceived(BMessage *message) {
         reply.AddMessage("result", &result);
       }
       sqlite3_finalize(qry);
-      if (!direct)
-        sqlite3_exec(database, "END TRANSACTION;", NULL, NULL, NULL);
+      sqlite3_exec(database, "END TRANSACTION;", NULL, NULL, NULL);
     } break;
     default:
       return BHandler::MessageReceived(message);
     }
-sendReply:
+  sendReply:
     reply.AddInt32("error", error);
     reply.AddString("message", strerror(error));
     if (message->ReturnAddress().IsValid())
@@ -135,12 +133,11 @@ sendReply:
           content.FindString("about", &about) != B_OK || about != author) {
         goto super;
       }
-        sqlite3 *database = NULL;
-        if (auto dbLooper = dynamic_cast<SSBDatabase *>(this->Looper())) {
-        	database = dbLooper->database;
-        }
-        if (!database)
-          return;
+      sqlite3 *database = NULL;
+      if (auto dbLooper = dynamic_cast<SSBDatabase *>(this->Looper()))
+        database = dbLooper->database;
+      if (!database)
+        return;
       std::set<BString> toInsert;
       std::set<BString> toUpdate;
       bool successful = true;
@@ -243,9 +240,8 @@ sendReply:
             message->FindString("cypherkey", &cypherkey) == B_OK) {
           sqlite3_stmt *qry;
           sqlite3_prepare_v2(
-              database,
-              "UPDATE messages SET processed = 1 WHERE cypherkey = ?", -1, &qry,
-              NULL);
+              database, "UPDATE messages SET processed = 1 WHERE cypherkey = ?",
+              -1, &qry, NULL);
           sqlite3_bind_text(qry, 1, cypherkey.String(), cypherkey.Length(),
                             SQLITE_STATIC);
           sqlite3_step(qry);

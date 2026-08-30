@@ -490,9 +490,8 @@ void SSBDatabase::lateInit() {
   notify.AddBool("clogged", true);
   BMessenger(be_app).SendMessage(&notify);
   for (int i = this->CountHandlers(); i >= 0; i--) {
-  	if (auto feed = dynamic_cast<SSBFeed *>(this->HandlerAt(i))) {
-  	  feed->load();
-  	}
+    if (auto feed = dynamic_cast<SSBFeed *>(this->HandlerAt(i)))
+      feed->load();
   }
   this->loadFeeds();
 }
@@ -1040,26 +1039,18 @@ void SSBFeed::MessageReceived(BMessage *msg) {
     if (msg->GetCurrentSpecifier(&index, &specifier, &what, &property) !=
         B_OK) {
       if (msg->what == B_DELETE_PROPERTY) {
-        sqlite3_stmt *deleter;
-        sqlite3_prepare_v2(FEED_DB, "DELETE FROM messages WHERE author = ?", -1,
-                           &deleter, NULL);
         BString key = this->cypherkey();
-        sqlite3_bind_text(deleter, 1, key.String(), key.Length(),
-                          SQLITE_TRANSIENT);
-        sqlite3_step(deleter);
-        sqlite3_finalize(deleter);
-        sqlite3_prepare_v2(FEED_DB, "DELETE FROM feeds WHERE author = ?", -1,
-                           &deleter, NULL);
-        sqlite3_bind_text(deleter, 1, key.String(), key.Length(),
-                          SQLITE_TRANSIENT);
-        sqlite3_step(deleter);
-        sqlite3_finalize(deleter);
-        sqlite3_prepare_v2(FEED_DB, "DELETE FROM profiles WHERE author = ?", -1,
-                           &deleter, NULL);
-        sqlite3_bind_text(deleter, 1, key.String(), key.Length(),
-                          SQLITE_TRANSIENT);
-        sqlite3_step(deleter);
-        sqlite3_finalize(deleter);
+        for (const char *table :
+             {"messages", "feeds", "profiles", "contacts", "ooo"}) {
+          sqlite3_stmt *deleter;
+          BString qs("DELETE FROM ");
+          qs << table << " WHERE author = ?";
+          sqlite3_prepare_v2(FEED_DB, qs.String(), -1, &deleter, NULL);
+          sqlite3_bind_text(deleter, 1, key.String(), key.Length(),
+                            SQLITE_TRANSIENT);
+          sqlite3_step(deleter);
+          sqlite3_finalize(deleter);
+        }
         reply = B_OK;
         auto looper = this->Looper();
         BMessage notif(B_OBSERVER_NOTICE_CHANGE);
@@ -1143,6 +1134,7 @@ void SSBFeed::MessageReceived(BMessage *msg) {
     this->notifyChanges();
   } else if (BString author; msg->FindString("author", &author) == B_OK &&
              author == this->cypherkey()) {
+    sqlite3_exec(FEED_DB, "BEGIN TRANSACTION", NULL, NULL, NULL);
     BString lastID = this->lastSequence == 0 ? "" : this->previousLink();
     BString blank;
     status_t saveStatus;
@@ -1187,6 +1179,29 @@ void SSBFeed::MessageReceived(BMessage *msg) {
       }
       writeLog('FORK', message);
     }
+    sqlite3_stmt *tidy;
+    sqlite3_prepare_v2(FEED_DB,
+                       "DELETE FROM ooo WHERE author = ? AND sequence <= ?", -1,
+                       &tidy, NULL);
+    sqlite3_bind_text(tidy, 1, author.String(), author.Length(),
+                      SQLITE_STATIC);
+    sqlite3_bind_int64(tidy, 2, this->lastSequence);
+    sqlite3_step(tidy);
+    sqlite3_finalize(tidy);
+    sqlite3_exec(FEED_DB, "END TRANSACTION", NULL, NULL, NULL);
+    sqlite3_prepare_v2(FEED_DB,
+                       "SELECT body FROM ooo WHERE author = ? AND sequence = ?",
+                       -1, &tidy, NULL);
+    sqlite3_bind_text(tidy, 1, author.String(), author.Length(),
+                      SQLITE_STATIC);
+    sqlite3_bind_int64(tidy, 2, this->lastSequence + 1);
+    while (sqlite3_step(tidy) == SQLITE_ROW) {
+      if (BMessage post;
+          post.Unflatten((const char *)sqlite3_column_blob(tidy, 0)) == B_OK) {
+        BMessenger(this).SendMessage(&post);
+      }
+    }
+    sqlite3_finalize(tidy);
   } else {
     return BHandler::MessageReceived(msg);
   }
@@ -1344,6 +1359,7 @@ status_t SSBFeed::save(BMessage *message, BMessage *reply) {
       "(cypherkey, author, sequence, timestamp, type, context, body) "
       "VALUES(?, ?, ?, ?, ?, ?, ?)",
       -1, &insert, NULL);
+  // TODO: Actually treat error here as failure
   if (eitherNumber(&sequence, message, "sequence") == B_OK) {
     this->lastSequence = sequence;
     sqlite3_bind_int64(insert, 3, sequence);
