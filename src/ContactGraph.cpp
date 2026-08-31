@@ -87,7 +87,7 @@ void ContactGraph::MessageReceived(BMessage *message) {
   switch (message->what) {
   case B_GET_PROPERTY:
     if (this->loaded)
-    this->sendState(message);
+      this->sendState(message);
     else
       this->requests->push_back(this->Looper()->DetachCurrentMessage());
     break;
@@ -156,8 +156,8 @@ void ContactGraph::MessageReceived(BMessage *message) {
         rq.AddMessenger("target", BMessenger(this));
         this->db.SendMessage(&rq);
         for (auto pending : *this->requests) {
-        	this->sendState(pending);
-        	delete pending;
+          this->sendState(pending);
+          delete pending;
         }
         this->requests = NULL;
       }

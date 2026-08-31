@@ -1041,7 +1041,7 @@ void SSBFeed::MessageReceived(BMessage *msg) {
       if (msg->what == B_DELETE_PROPERTY) {
         BString key = this->cypherkey();
         for (const char *table :
-             {"messages", "feeds", "profiles", "contacts", "ooo"}) {
+             {"messages", "feeds", "profiles", "contacts"}) {
           sqlite3_stmt *deleter;
           BString qs("DELETE FROM ");
           qs << table << " WHERE author = ?";
@@ -1178,28 +1178,6 @@ void SSBFeed::MessageReceived(BMessage *msg) {
       }
       writeLog('FORK', message);
     }
-    sqlite3_stmt *tidy;
-    sqlite3_prepare_v2(FEED_DB,
-                       "DELETE FROM ooo WHERE author = ? AND sequence <= ?", -1,
-                       &tidy, NULL);
-    sqlite3_bind_text(tidy, 1, author.String(), author.Length(),
-                      SQLITE_STATIC);
-    sqlite3_bind_int64(tidy, 2, this->lastSequence);
-    sqlite3_step(tidy);
-    sqlite3_finalize(tidy);
-    sqlite3_prepare_v2(FEED_DB,
-                       "SELECT body FROM ooo WHERE author = ? AND sequence = ?",
-                       -1, &tidy, NULL);
-    sqlite3_bind_text(tidy, 1, author.String(), author.Length(),
-                      SQLITE_STATIC);
-    sqlite3_bind_int64(tidy, 2, this->lastSequence + 1);
-    while (sqlite3_step(tidy) == SQLITE_ROW) {
-      if (BMessage post;
-          post.Unflatten((const char *)sqlite3_column_blob(tidy, 0)) == B_OK) {
-        BMessenger(this).SendMessage(&post);
-      }
-    }
-    sqlite3_finalize(tidy);
   } else {
     return BHandler::MessageReceived(msg);
   }
