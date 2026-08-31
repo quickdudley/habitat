@@ -5,6 +5,7 @@
 #include <Handler.h>
 #include <Messenger.h>
 #include <String.h>
+#include <memory>
 #include <map>
 #include <set>
 #include <vector>
@@ -34,6 +35,7 @@ private:
   void logContact(BMessage *message);
   void sendState(BMessage *request);
   std::map<BString, std::map<BString, ContactLinkState>> graph;
+  std::unique_ptr<std::vector<BMessage *>> requests;
   BMessenger db;
   BMessenger store;
   bool loaded = false;

@@ -80,12 +80,16 @@ ContactLinkState::ContactLinkState()
 ContactGraph::ContactGraph(BMessenger db, BMessenger store)
     :
     db(db),
-    store(store) {}
+    store(store),
+    requests(std::make_unique<std::vector<BMessage *>>()) {}
 
 void ContactGraph::MessageReceived(BMessage *message) {
   switch (message->what) {
   case B_GET_PROPERTY:
+    if (this->loaded)
     this->sendState(message);
+    else
+      this->requests->push_back(this->Looper()->DetachCurrentMessage());
     break;
   case 'JSOB':
     return logContact(message);
@@ -151,6 +155,11 @@ void ContactGraph::MessageReceived(BMessage *message) {
         rq.AddBool("includeKey", true);
         rq.AddMessenger("target", BMessenger(this));
         this->db.SendMessage(&rq);
+        for (auto pending : *this->requests) {
+        	this->sendState(pending);
+        	delete pending;
+        }
+        this->requests = NULL;
       }
       this->SendNotices('CTAC');
     }

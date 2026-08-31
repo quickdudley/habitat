@@ -62,6 +62,7 @@ void SelectContacts::makeSelection(BMessage *graph) {
     BMessage getOwnFeeds(B_GET_PROPERTY);
     getOwnFeeds.AddSpecifier("OwnFeed");
     BMessage response;
+    // TODO: blocking -> async
     if (this->db.SendMessage(&getOwnFeeds, &response) != B_OK)
       return;
     const char *result;

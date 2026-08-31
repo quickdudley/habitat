@@ -1134,7 +1134,6 @@ void SSBFeed::MessageReceived(BMessage *msg) {
     this->notifyChanges();
   } else if (BString author; msg->FindString("author", &author) == B_OK &&
              author == this->cypherkey()) {
-    sqlite3_exec(FEED_DB, "BEGIN TRANSACTION", NULL, NULL, NULL);
     BString lastID = this->lastSequence == 0 ? "" : this->previousLink();
     BString blank;
     status_t saveStatus;
@@ -1188,7 +1187,6 @@ void SSBFeed::MessageReceived(BMessage *msg) {
     sqlite3_bind_int64(tidy, 2, this->lastSequence);
     sqlite3_step(tidy);
     sqlite3_finalize(tidy);
-    sqlite3_exec(FEED_DB, "END TRANSACTION", NULL, NULL, NULL);
     sqlite3_prepare_v2(FEED_DB,
                        "SELECT body FROM ooo WHERE author = ? AND sequence = ?",
                        -1, &tidy, NULL);
