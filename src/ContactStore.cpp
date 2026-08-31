@@ -1,12 +1,12 @@
 #include "ContactStore.h"
 #include "ContactGraph.h"
+#include "Post.h"
 #include <Messenger.h>
 #include <PropertyInfo.h>
 #include <map>
+#include <sqlite3.h>
 
-ContactStore::ContactStore(sqlite3 *database)
-    :
-    database(database) {}
+ContactStore::ContactStore() {}
 
 enum { kContact };
 
@@ -43,9 +43,12 @@ void ContactStore::MessageReceived(BMessage *message) {
     case kContact: {
       switch (message->what) {
       case B_GET_PROPERTY: {
+        sqlite3 *database = NULL;
+        if (auto dbLooper = dynamic_cast<SSBDatabase *>(this->Looper()))
+          database = dbLooper->database;
         sqlite3_stmt *qry;
         sqlite3_prepare_v2(
-            this->database,
+            database,
             "SELECT author, contact, property, sequence, value FROM contacts",
             -1, &qry, NULL);
         std::map<BString, std::map<BString, ContactLinkState>> graph;
@@ -108,6 +111,9 @@ void ContactStore::MessageReceived(BMessage *message) {
         error = B_OK;
       } break;
       case B_SET_PROPERTY: {
+        sqlite3 *database = NULL;
+        if (auto dbLooper = dynamic_cast<SSBDatabase *>(this->Looper()))
+          database = dbLooper->database;
         BString name;
         if (specifier.FindString("name", &name) != B_OK)
           break;
@@ -129,23 +135,23 @@ void ContactStore::MessageReceived(BMessage *message) {
                 // If we ever switch to using multiple database threads then
                 // these will need to be in a transaction.
                 sqlite3_stmt *qry;
-                sqlite3_prepare_v2(this->database,
-                                   "SELECT 1 FROM contacts "
-                                   "WHERE author = ? "
-                                   "AND contact = ? "
-                                   "AND property = ?",
-                                   -1, &qry, NULL);
+                int status = sqlite3_prepare_v2(database,
+                                                "SELECT 1 FROM contacts "
+                                                "WHERE author = ? "
+                                                "AND contact = ? "
+                                                "AND property = ?",
+                                                -1, &qry, NULL);
                 sqlite3_bind_text(qry, 1, author.String(), author.Length(),
                                   SQLITE_STATIC);
                 sqlite3_bind_text(qry, 2, contact.String(), contact.Length(),
                                   SQLITE_STATIC);
                 sqlite3_bind_text(qry, 3, property, -1, SQLITE_STATIC);
-                int status = sqlite3_step(qry);
+                status = sqlite3_step(qry);
                 sqlite3_finalize(qry);
                 switch (status) {
                 case SQLITE_ROW: {
                   status = sqlite3_prepare_v2(
-                      this->database,
+                      database,
                       "UPDATE contacts SET sequence = ?, value = ? "
                       "WHERE author = ? "
                       "AND contact = ? "
@@ -163,7 +169,7 @@ void ContactStore::MessageReceived(BMessage *message) {
                 } break;
                 case SQLITE_DONE: {
                   status = sqlite3_prepare_v2(
-                      this->database,
+                      database,
                       "INSERT INTO contacts("
                       "author, contact, property, sequence, value) "
                       "VALUES(?,?,?,?,?)",

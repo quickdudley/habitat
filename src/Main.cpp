@@ -170,7 +170,7 @@ Habitat::Habitat(void)
   this->ownFeed = new OwnFeed(this->myId.get());
   this->databaseLooper->AddHandler(this->ownFeed);
   this->RegisterLooper(this->databaseLooper);
-  this->contactStore = new ContactStore(this->databaseLooper->database);
+  this->contactStore = new ContactStore();
   this->databaseLooper->AddHandler(this->contactStore);
   BMessenger(this->databaseLooper).SendMessage('INIT');
   // Open main window
