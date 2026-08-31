@@ -142,6 +142,24 @@ status_t prepareDatabase(sqlite3 *database) {
     return B_ERROR;
   }
   if (sqlite3_exec(database,
+                   "CREATE UNIQUE INDEX IF NOT EXISTS "
+                   "ooo_index ON ooo(author, sequence)",
+                   NULL, NULL, &error) != SQLITE_OK) {
+    std::cerr << error << std::endl;
+    return B_ERROR;
+  }
+  sqlite3_exec(database, "BEGIN TRANSACTION", NULL, NULL, &error);
+  if (sqlite3_exec(database,
+                   "INSERT INTO ooo(author, sequence, body) "
+                   "SELECT author, sequence, body FROM messages AS m1 WHERE "
+                   "(SELECT count(1) FROM messages AS m2 WHERE m1.author = "
+                   "m2.author AND "
+                   "m2.sequence <= m1.sequence) != m1.sequence",
+                   NULL, NULL, &error) != SQLITE_OK) {
+    std::cerr << error << std::endl;
+    return B_ERROR;
+  }
+  if (sqlite3_exec(database,
                    "DELETE FROM messages AS m1 WHERE "
                    "(SELECT count(1) FROM messages AS m2 WHERE m1.author = "
                    "m2.author AND "
@@ -150,6 +168,7 @@ status_t prepareDatabase(sqlite3 *database) {
     std::cerr << error << std::endl;
     return B_ERROR;
   }
+  sqlite3_exec(database, "END TRANSACTION", NULL, NULL, &error);
   return B_OK;
 }
 
