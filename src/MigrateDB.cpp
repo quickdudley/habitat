@@ -133,14 +133,68 @@ status_t prepareDatabase(sqlite3 *database) {
     return B_ERROR;
   }
   sqlite3_exec(database, "DROP TABLE ooo", NULL, NULL, &error);
-  if (sqlite3_exec(database,
-                   "DELETE FROM messages AS m1 WHERE "
-                   "(SELECT count(1) FROM messages AS m2 WHERE m1.author = "
-                   "m2.author AND "
-                   "m2.sequence <= m1.sequence) != m1.sequence",
-                   NULL, NULL, &error) != SQLITE_OK) {
-    std::cerr << error << std::endl;
+  sqlite3_stmt *qry;
+  if (sqlite3_prepare_v2(
+          database,
+          "SELECT count(*) FROM sqlite_master "
+          "WHERE type = 'trigger' AND "
+          "name IN ('trg_messages_insert', 'trg_messages_delete')",
+          -1, &qry, NULL) != SQLITE_OK) {
+    std::cerr << sqlite3_errmsg(database) << std::endl;
     return B_ERROR;
+  }
+  int triggerCount = 0;
+  if (sqlite3_step(qry) == SQLITE_ROW) {
+    triggerCount = sqlite3_column_int(qry, 0);
+  } else {
+    std::cerr << sqlite3_errmsg(database) << std::endl;
+    sqlite3_finalize(qry);
+    return B_ERROR;
+  }
+  if (triggerCount < 2) {
+    sqlite3_exec(database, "BEGIN TRANSACTION", NULL, NULL, &error);
+    if (sqlite3_exec(database,
+                     "WITH RECURSIVE unbroken(author, sequence) AS ("
+                     "SELECT author, sequence FROM messages "
+                     "WHERE sequence = 1 "
+                     "UNION ALL "
+                     "SELECT m.author, m.sequence FROM messages AS m "
+                     "JOIN unbroken AS u ON m.author = u.author AND "
+                     "m.sequence = u.sequence + 1) "
+                     "DELETE FROM messages WHERE NOT EXISTS ("
+                     "SELECT 1 FROM unbroken WHERE "
+                     "messages.author = unbroken.author AND "
+                     "messages.sequence = unbroken.sequence)",
+                     NULL, NULL, &error) != SQLITE_OK) {
+      std::cerr << error << std::endl;
+      return B_ERROR;
+    }
+    sqlite3_exec(database, "END TRANSACTION", NULL, NULL, &error);
+    if (sqlite3_exec(database,
+                     "CREATE TRIGGER trg_messages_insert "
+                     "AFTER INSERT ON messages "
+                     "WHEN NEW.sequence > 1 AND NOT EXISTS ("
+                     "SELECT 1 FROM messages WHERE author = NEW.author "
+                     "AND sequence = NEW.sequence - 1"
+                     ") "
+                     "BEGIN "
+                     "DELETE FROM messages WHERE author = NEW.author AND "
+                     "sequence >= NEW.sequence; "
+                     "END",
+                     NULL, NULL, &error) != SQLITE_OK) {
+      std::cerr << error << std::endl;
+      return B_ERROR;
+    }
+    if (sqlite3_exec(database,
+                     "CREATE TRIGGER trg_messages_delete "
+                     "AFTER DELETE ON messages "
+                     "BEGIN "
+                     "DELETE FROM MESSAGES "
+                     "WHERE author = OLD.author AND sequence >= OLD.sequence; "
+                     "END",
+                     NULL, NULL, &error) != SQLITE_OK) {
+      std::cerr << error << std::endl;
+    }
   }
   return B_OK;
 }
