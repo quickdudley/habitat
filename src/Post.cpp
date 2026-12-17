@@ -284,6 +284,11 @@ void QueryHandler::MessageReceived(BMessage *message) {
       if (this->target.IsValid()) {
         auto handle = sqlite3_db_handle(this->query);
         sqlite3_finalize(this->query);
+        int logsize = 0, checkpointSize = 0;
+        if (handle) {
+          sqlite3_wal_checkpoint_v2(handle, NULL, SQLITE_CHECKPOINT_TRUNCATE,
+                                    &logsize, &checkpointSize);
+        }
         if (handle != FEED_DB)
           sqlite3_close(handle);
         this->query = NULL;
@@ -323,6 +328,11 @@ void QueryHandler::MessageReceived(BMessage *message) {
     if (this->query) {
       auto handle = sqlite3_db_handle(this->query);
       sqlite3_finalize(this->query);
+      int logsize = 0, checkpointSize = 0;
+      if (handle) {
+        sqlite3_wal_checkpoint_v2(handle, NULL, SQLITE_CHECKPOINT_TRUNCATE,
+                                  &logsize, &checkpointSize);
+      }
       if (handle != FEED_DB)
         sqlite3_close(handle);
       this->query = NULL;
