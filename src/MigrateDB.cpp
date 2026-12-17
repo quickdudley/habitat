@@ -141,6 +141,7 @@ status_t prepareDatabase(sqlite3 *database) {
           "name IN ('trg_messages_insert', 'trg_messages_delete')",
           -1, &qry, NULL) != SQLITE_OK) {
     std::cerr << sqlite3_errmsg(database) << std::endl;
+    sqlite3_finalize(qry);
     return B_ERROR;
   }
   int triggerCount = 0;
@@ -151,6 +152,7 @@ status_t prepareDatabase(sqlite3 *database) {
     sqlite3_finalize(qry);
     return B_ERROR;
   }
+  sqlite3_finalize(qry);
   if (triggerCount < 2) {
     sqlite3_exec(database, "BEGIN TRANSACTION", NULL, NULL, &error);
     if (sqlite3_exec(database,
@@ -167,6 +169,7 @@ status_t prepareDatabase(sqlite3 *database) {
                      "messages.sequence = unbroken.sequence)",
                      NULL, NULL, &error) != SQLITE_OK) {
       std::cerr << error << std::endl;
+      sqlite3_exec(database, "END TRANSACTION", NULL, NULL, &error);
       return B_ERROR;
     }
     sqlite3_exec(database, "END TRANSACTION", NULL, NULL, &error);
@@ -339,11 +342,11 @@ sqlite3 *migrateToSqlite(const BDirectory &settings) {
     dbEntry.GetPath(&dbPath);
     sqlite3_open(dbPath.Path(), &database);
   }
+  setWal(database);
   if (prepareDatabase(database) != B_OK) {
     sqlite3_close(database);
     return NULL;
   }
-  setWal(database);
   migrateMessages(database, settings);
   return database;
 }
