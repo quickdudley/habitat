@@ -2,6 +2,7 @@
 #define DATE_PAGE_H
 
 #include <GroupView.h>
+#include <OptionPopUp.h>
 #include <SupportDefs.h>
 #include <map>
 #include <unicode/timezone.h>
@@ -29,11 +30,13 @@ public:
   void populate();
 
 private:
+  void populateYears();
   BMessage specifier;
   U_ICU_NAMESPACE::TimeZone *tz;
   int32 year;
   RangeSet hasMessages;
-  DayPager *dayPager;
+  BOptionPopUp *yearPager = NULL;
+  DayPager *dayPager = NULL;
 friend class DayPager;
 };
 

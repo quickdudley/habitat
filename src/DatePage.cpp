@@ -301,6 +301,7 @@ std::unique_ptr<U_ICU_NAMESPACE::Calendar> DayPager::dateLookup(float x,
 DatePager::DatePager(const BMessage &specifier, U_ICU_NAMESPACE::TimeZone *tz,
                      int32 year)
     :
+    BGroupView(B_VERTICAL, 0),
     specifier(specifier),
     tz(tz),
     year(year) {}
@@ -308,9 +309,29 @@ DatePager::DatePager(const BMessage &specifier, U_ICU_NAMESPACE::TimeZone *tz,
 DatePager::~DatePager() {}
 
 void DatePager::AttachedToWindow() {
+  this->yearPager = new BOptionPopUp(
+    "year",
+    NULL,
+    new BMessage('ychd')
+  );
   this->dayPager = new DayPager();
+  this->populateYears();
+  this->AddChild(this->yearPager);
   this->AddChild(this->dayPager);
   this->populate();
+}
+
+void DatePager::populateYears() {
+	auto years = years_in_set(this->tz, this->hasMessages);
+	years.insert(this->year);
+	while (this->yearPager->CountOptions() != 0)
+	  this->yearPager->RemoveOptionAt(0);
+	for (auto y : years) {
+		BString str;
+		str << y;
+		this->yearPager->AddOption(str.String(), y);
+	}
+	this->yearPager->SelectOptionFor(this->year);
 }
 
 void DatePager::MessageReceived(BMessage *msg) {
