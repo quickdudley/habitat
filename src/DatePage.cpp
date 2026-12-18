@@ -3,6 +3,7 @@
 #include <Messenger.h>
 #include <Window.h>
 #include <algorithm>
+#include <set>
 #include <unicode/calendar.h>
 #include <unicode/gregocal.h>
 #include <vector>
@@ -88,6 +89,27 @@ static std::pair<int64, int64> yearBlock(U_ICU_NAMESPACE::TimeZone *tz,
   UDate boy = cal->getTime(status);
   cal->set(UCAL_YEAR, year + 1);
   return {(int64)boy, (int64)(cal->getTime(status) - 1)};
+}
+
+static std::set<int32> years_in_set(U_ICU_NAMESPACE::TimeZone *tz,
+                                    RangeSet &ranges) {
+  std::set<int32> result;
+  UErrorCode status = U_ZERO_ERROR;
+  auto cal = std::unique_ptr<U_ICU_NAMESPACE::Calendar>(
+      U_ICU_NAMESPACE::Calendar::createInstance(tz->clone(), status));
+  for (auto &[start, end] : ranges.ranges()) {
+    cal->setTime((UDate)start, status);
+    int32 a = cal->get(UCAL_YEAR, status);
+    if (status != U_ZERO_ERROR)
+      continue;
+    cal->setTime((UDate)end, status);
+    int32 b = cal->get(UCAL_YEAR, status);
+    if (status != U_ZERO_ERROR)
+      continue;
+    for (int32 i = a; i <= b; i++)
+      result.insert(i);
+  }
+  return result;
 }
 
 static std::pair<int64, int64> tsBlock(U_ICU_NAMESPACE::TimeZone *tz,
