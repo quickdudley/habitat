@@ -30,7 +30,7 @@ public:
   void populate();
 
 private:
-  void populateYears();
+  void populateYears(bool force = false);
   BMessage specifier;
   U_ICU_NAMESPACE::TimeZone *tz;
   int32 year;

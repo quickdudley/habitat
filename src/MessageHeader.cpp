@@ -90,6 +90,8 @@ void MessageHeader::MessageReceived(BMessage *message) {
   } else if (entry_ref result; message->FindRef("result", &result) == B_OK) {
     // TODO: Factor out this logic into something reusable.
     BBitmap *unscaled = BTranslationUtils::GetBitmap(&result, NULL);
+    if (!unscaled)
+      return;
     float scale = 1.0;
     BRect bounds(unscaled->Bounds());
     {

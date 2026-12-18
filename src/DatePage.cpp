@@ -309,29 +309,28 @@ DatePager::DatePager(const BMessage &specifier, U_ICU_NAMESPACE::TimeZone *tz,
 DatePager::~DatePager() {}
 
 void DatePager::AttachedToWindow() {
-  this->yearPager = new BOptionPopUp(
-    "year",
-    NULL,
-    new BMessage('ychd')
-  );
+  this->yearPager = new BOptionPopUp("year", NULL, new BMessage('ychd'));
   this->dayPager = new DayPager();
   this->populateYears();
   this->AddChild(this->yearPager);
   this->AddChild(this->dayPager);
+  this->yearPager->SetTarget(BMessenger(this));
   this->populate();
 }
 
-void DatePager::populateYears() {
-	auto years = years_in_set(this->tz, this->hasMessages);
-	years.insert(this->year);
-	while (this->yearPager->CountOptions() != 0)
-	  this->yearPager->RemoveOptionAt(0);
-	for (auto y : years) {
-		BString str;
-		str << y;
-		this->yearPager->AddOption(str.String(), y);
-	}
-	this->yearPager->SelectOptionFor(this->year);
+void DatePager::populateYears(bool force) {
+  auto years = years_in_set(this->tz, this->hasMessages);
+  years.insert(this->year);
+  if (!force && this->yearPager->CountOptions() == years.size())
+    return;
+  while (this->yearPager->CountOptions() != 0)
+    this->yearPager->RemoveOptionAt(0);
+  for (auto y : years) {
+    BString str;
+    str << y;
+    this->yearPager->AddOption(str.String(), y);
+  }
+  this->yearPager->SelectOptionFor(this->year);
 }
 
 void DatePager::MessageReceived(BMessage *msg) {
@@ -339,7 +338,20 @@ void DatePager::MessageReceived(BMessage *msg) {
     auto [lo, hi] = tsBlock(this->tz, this->year, (int64)timestamp);
     this->hasMessages.set(lo, hi, true);
     this->dayPager->Invalidate();
+    this->populateYears();
     this->populate();
+  } else if (msg->what == 'ychd') {
+    if (int32 year; msg->FindInt32("be:value", &year) == B_OK) {
+      auto [yb, ye] = yearBlock(this->tz, year);
+      this->hasMessages.set(yb, ye, false);
+      this->year = year;
+      BMessage setter(B_SET_PROPERTY);
+      setter.AddInt64("data", yb);
+      setter.AddSpecifier("Date");
+      BMessenger(static_cast<BHandler *>(this->Window())).SendMessage(&setter);
+      this->populate();
+      this->populateYears(true);
+    }
   } else {
     BGroupView::MessageReceived(msg);
   }
