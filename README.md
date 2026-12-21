@@ -11,6 +11,8 @@ A Secure Scuttlebutt client for Haiku.
 | [Tilde Friends](https://tildefriends.net) | A client in C and JavaScript that runs as a web server |
 | [Poncho Wonky](https://github.com/soapdog/patchwork) | An electron based client forked from the discontinued [Patchwork](https://github.com/ssbc/patchwork) |
 | [Erlbutt](https://github.com/cmoid/erlbutt) | An implementation of the Scuttlebutt protocol in erlang |
+| [Highwire](https://github.com/mwmiller/highwire) | Elixir + Tauri frontend for Erlbutt |
+| [Maxbutt](https://github.com/cmoid/maxbutt) | An emacs plugin which acts as a frontend for Erlbutt |
 
 ## Installing Dependencies
 

@@ -1054,7 +1054,7 @@ void SSBFeed::MessageReceived(BMessage *msg) {
              {"messages", "feeds", "profiles", "contacts"}) {
           sqlite3_stmt *deleter;
           BString qs("DELETE FROM ");
-          qs << table << " WHERE author = ?";
+          qs << table << " WHERE author = ? AND sequence = 1";
           sqlite3_prepare_v2(FEED_DB, qs.String(), -1, &deleter, NULL);
           sqlite3_bind_text(deleter, 1, key.String(), key.Length(),
                             SQLITE_TRANSIENT);
@@ -1155,7 +1155,7 @@ void SSBFeed::MessageReceived(BMessage *msg) {
       this->save(msg);
     } else if (saveStatus == B_LAST_BUFFER_ERROR) {
       sqlite3_stmt *rollback;
-      sqlite3_prepare_v2(FEED_DB, "DELETE FROM messages WHERE author = ?", -1,
+      sqlite3_prepare_v2(FEED_DB, "DELETE FROM messages WHERE author = ? AND sequence = 1", -1,
                          &rollback, NULL);
       BString key = this->cypherkey();
       sqlite3_bind_text(rollback, 1, key.String(), key.Length(), SQLITE_STATIC);
