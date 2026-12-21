@@ -256,17 +256,13 @@ void DayPager::Draw(BRect updateRect) {
     auto weeks = weeksInYear(parent->tz, UCAL_MONDAY, parent->year);
     bounds.SetHeight(bounds.Height() / 7);
     bounds.SetWidth(bounds.Width() / weeks);
-    bool nw = false;
     for (; cal->before(*end, status); cal->add(UCAL_DAY_OF_YEAR, 1, status)) {
       // TODO: distinguish read and unread messages
       if (parent->hasMessages[cal->getTime(status)]) {
         auto x = cal->get(UCAL_WEEK_OF_YEAR, status) - 1;
-        if (x == 0) {
-          if (nw)
-            x = weeks - 1;
-        } else {
-          nw = true;
-        }
+        auto year = cal->get(UCAL_YEAR_WOY, status);
+        if (year != parent->year)
+          x = weeks - 1;
         auto y = (cal->get(UCAL_DAY_OF_WEEK, status) + 7 - UCAL_MONDAY) % 7;
         this->SetHighColor(ui_color(B_CONTROL_HIGHLIGHT_COLOR));
         auto rect = BRect(bounds.Width() * x, bounds.Height() * y,
