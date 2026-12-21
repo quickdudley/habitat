@@ -32,6 +32,7 @@ public:
 private:
   void populateYears(bool force = false);
   BMessage specifier;
+  BMessenger resetQuery;
   U_ICU_NAMESPACE::TimeZone *tz;
   int32 year;
   RangeSet hasMessages;

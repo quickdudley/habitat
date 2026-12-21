@@ -253,13 +253,20 @@ void DayPager::Draw(BRect updateRect) {
     auto end = std::unique_ptr<U_ICU_NAMESPACE::Calendar>(cal->clone());
     end->set(UCAL_YEAR, parent->year + 1);
     auto bounds = this->Bounds().Size();
+    auto weeks = weeksInYear(parent->tz, UCAL_MONDAY, parent->year);
     bounds.SetHeight(bounds.Height() / 7);
-    bounds.SetWidth(bounds.Width() /
-                    weeksInYear(parent->tz, UCAL_MONDAY, parent->year));
+    bounds.SetWidth(bounds.Width() / weeks);
+    bool nw = false;
     for (; cal->before(*end, status); cal->add(UCAL_DAY_OF_YEAR, 1, status)) {
       // TODO: distinguish read and unread messages
       if (parent->hasMessages[cal->getTime(status)]) {
         auto x = cal->get(UCAL_WEEK_OF_YEAR, status) - 1;
+        if (x == 0) {
+          if (nw)
+            x = weeks - 1;
+        } else {
+          nw = true;
+        }
         auto y = (cal->get(UCAL_DAY_OF_WEEK, status) + 7 - UCAL_MONDAY) % 7;
         this->SetHighColor(ui_color(B_CONTROL_HIGHLIGHT_COLOR));
         auto rect = BRect(bounds.Width() * x, bounds.Height() * y,
@@ -334,7 +341,10 @@ void DatePager::populateYears(bool force) {
 }
 
 void DatePager::MessageReceived(BMessage *msg) {
-  if (double timestamp; msg->FindDouble("timestamp", &timestamp) == B_OK) {
+  if (BMessenger resetter; msg->FindMessenger("result", &resetter) == B_OK) {
+    this->resetQuery = resetter;
+  } else if (double timestamp;
+             msg->FindDouble("timestamp", &timestamp) == B_OK) {
     auto [lo, hi] = tsBlock(this->tz, this->year, (int64)timestamp);
     this->hasMessages.set(lo, hi, true);
     this->dayPager->Invalidate();
@@ -342,6 +352,8 @@ void DatePager::MessageReceived(BMessage *msg) {
     this->populate();
   } else if (msg->what == 'ychd') {
     if (int32 year; msg->FindInt32("be:value", &year) == B_OK) {
+      this->resetQuery.SendMessage('STOP');
+      this->resetQuery = BMessenger();
       auto [yb, ye] = yearBlock(this->tz, year);
       this->hasMessages.set(yb, ye, false);
       this->year = year;
@@ -349,6 +361,7 @@ void DatePager::MessageReceived(BMessage *msg) {
       setter.AddInt64("data", yb);
       setter.AddSpecifier("Date");
       BMessenger(static_cast<BHandler *>(this->Window())).SendMessage(&setter);
+      this->Window()->InvalidateLayout();
       this->populate();
       this->populateYears(true);
     }
