@@ -37,7 +37,7 @@ private:
   void populateYears(bool force = false);
   BMessage specifier;
   BMessenger resetQuery;
-  U_ICU_NAMESPACE::Calendar *when;
+  std::unique_ptr<U_ICU_NAMESPACE::Calendar> when;
   RangeSet hasMessages;
   BOptionPopUp *yearPager = NULL;
   DayPager *dayPager = NULL;

@@ -222,6 +222,10 @@ void DayPager::MouseUp(BPoint where) {
   msg.AddSpecifier("Date");
   // TODO: Don't assume the window is the place to handle this.
   BMessenger(static_cast<BHandler *>(this->Window())).SendMessage(&msg);
+  if (auto parent = dynamic_cast<DatePager *>(this->Parent())) {
+    parent->when = std::move(cal);
+    this->Invalidate();
+  }
 }
 
 void DayPager::MessageReceived(BMessage *msg) {
@@ -244,31 +248,39 @@ void DayPager::Draw(BRect updateRect) {
     auto cal = std::unique_ptr<U_ICU_NAMESPACE::Calendar>(
         U_ICU_NAMESPACE::Calendar::createInstance(parent->tz()->clone(),
                                                   status));
+    auto selected =
+        std::unique_ptr<U_ICU_NAMESPACE::Calendar>(parent->when->clone());
     cal->setFirstDayOfWeek(UCAL_MONDAY);
     cal->setMinimalDaysInFirstWeek(1);
     cal->clear();
     cal->set(UCAL_YEAR, parent->year());
     cal->set(UCAL_DAY_OF_YEAR, 1);
+    selected->set(UCAL_MILLISECONDS_IN_DAY, 0);
     auto end = std::unique_ptr<U_ICU_NAMESPACE::Calendar>(cal->clone());
     end->set(UCAL_YEAR, parent->year() + 1);
     auto bounds = this->Bounds().Size();
     auto weeks = weeksInYear(parent->tz(), UCAL_MONDAY, parent->year());
     bounds.SetHeight(bounds.Height() / 7);
     bounds.SetWidth(bounds.Width() / weeks);
+    this->SetPenSize(1);
     for (; cal->before(*end, status); cal->add(UCAL_DAY_OF_YEAR, 1, status)) {
       // TODO: distinguish read and unread messages
-      if (parent->hasMessages[cal->getTime(status)]) {
-        auto x = cal->get(UCAL_WEEK_OF_YEAR, status) - 1;
-        auto year = cal->get(UCAL_YEAR_WOY, status);
-        if (year != parent->year())
-          x = weeks - 1;
-        auto y = (cal->get(UCAL_DAY_OF_WEEK, status) + 7 - UCAL_MONDAY) % 7;
+      auto x = cal->get(UCAL_WEEK_OF_YEAR, status) - 1;
+      auto year = cal->get(UCAL_YEAR_WOY, status);
+      if (year != parent->year())
+        x = weeks - 1;
+      auto y = (cal->get(UCAL_DAY_OF_WEEK, status) + 7 - UCAL_MONDAY) % 7;
+      auto rect = BRect(bounds.Width() * x, bounds.Height() * y,
+                        bounds.Width() * (x + 1), bounds.Height() * (y + 1));
+      if (cal->equals(*selected, status) && status == U_ZERO_ERROR) {
         this->SetHighColor(ui_color(B_CONTROL_HIGHLIGHT_COLOR));
-        auto rect = BRect(bounds.Width() * x, bounds.Height() * y,
-                          bounds.Width() * (x + 1), bounds.Height() * (y + 1));
-        rect.InsetBy(1, 1);
-        this->FillRect(rect, B_SOLID_HIGH);
+        this->StrokeRect(rect, B_SOLID_HIGH);
       }
+      this->SetHighColor(ui_color(parent->hasMessages[cal->getTime(status)]
+                                      ? B_LIST_SELECTED_BACKGROUND_COLOR
+                                      : B_SHADOW_COLOR));
+      rect.InsetBy(1, 1);
+      this->FillRect(rect, B_SOLID_HIGH);
     }
   }
 }
