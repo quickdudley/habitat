@@ -4,8 +4,6 @@
 #include <Window.h>
 #include <algorithm>
 #include <set>
-#include <unicode/calendar.h>
-#include <unicode/gregocal.h>
 #include <vector>
 
 RangeSet::RangeSet() {}
@@ -78,7 +76,7 @@ bool RangeSet::operator[](int64 index) {
 
 const std::map<int64, int64> &RangeSet::ranges() { return this->inner; }
 
-static std::pair<int64, int64> yearBlock(U_ICU_NAMESPACE::TimeZone *tz,
+static std::pair<int64, int64> yearBlock(const U_ICU_NAMESPACE::TimeZone *tz,
                                          int32 year) {
   UErrorCode status = U_ZERO_ERROR;
   auto cal = std::unique_ptr<U_ICU_NAMESPACE::Calendar>(
@@ -91,8 +89,8 @@ static std::pair<int64, int64> yearBlock(U_ICU_NAMESPACE::TimeZone *tz,
   return {(int64)boy, (int64)(cal->getTime(status) - 1)};
 }
 
-static std::set<int32> years_in_set(U_ICU_NAMESPACE::TimeZone *tz,
-                                    RangeSet &ranges) {
+static std::set<int32> yearsInSet(const U_ICU_NAMESPACE::TimeZone *tz,
+                                  RangeSet &ranges) {
   std::set<int32> result;
   UErrorCode status = U_ZERO_ERROR;
   auto cal = std::unique_ptr<U_ICU_NAMESPACE::Calendar>(
@@ -112,7 +110,7 @@ static std::set<int32> years_in_set(U_ICU_NAMESPACE::TimeZone *tz,
   return result;
 }
 
-static std::pair<int64, int64> tsBlock(U_ICU_NAMESPACE::TimeZone *tz,
+static std::pair<int64, int64> tsBlock(const U_ICU_NAMESPACE::TimeZone *tz,
                                        int32 year, int64 timestamp) {
   UErrorCode status = U_ZERO_ERROR;
   auto cal = std::unique_ptr<U_ICU_NAMESPACE::Calendar>(
@@ -128,8 +126,8 @@ static std::pair<int64, int64> tsBlock(U_ICU_NAMESPACE::TimeZone *tz,
 }
 
 // TODO: error handling
-static int weeksInYear(U_ICU_NAMESPACE::TimeZone *tz, UCalendarDaysOfWeek start,
-                       int32 year) {
+static int weeksInYear(const U_ICU_NAMESPACE::TimeZone *tz,
+                       UCalendarDaysOfWeek start, int32 year) {
   UErrorCode status = U_ZERO_ERROR;
   auto cal = std::unique_ptr<U_ICU_NAMESPACE::Calendar>(
       U_ICU_NAMESPACE::Calendar::createInstance(tz->clone(), status));
@@ -179,7 +177,7 @@ bool DayPager::HasHeightForWidth() { return true; }
 void DayPager::GetHeightForWidth(float width, float *min, float *max,
                                  float *preferred) {
   if (auto parent = dynamic_cast<DatePager *>(this->Parent())) {
-    auto columns = weeksInYear(parent->tz, UCAL_MONDAY, parent->year);
+    auto columns = weeksInYear(parent->tz(), UCAL_MONDAY, parent->year());
     float unit = width / columns;
     float v = unit * 7;
     if (min)
@@ -244,16 +242,17 @@ void DayPager::Draw(BRect updateRect) {
   if (auto parent = dynamic_cast<DatePager *>(this->Parent())) {
     UErrorCode status = U_ZERO_ERROR;
     auto cal = std::unique_ptr<U_ICU_NAMESPACE::Calendar>(
-        U_ICU_NAMESPACE::Calendar::createInstance(parent->tz->clone(), status));
+        U_ICU_NAMESPACE::Calendar::createInstance(parent->tz()->clone(),
+                                                  status));
     cal->setFirstDayOfWeek(UCAL_MONDAY);
     cal->setMinimalDaysInFirstWeek(1);
     cal->clear();
-    cal->set(UCAL_YEAR, parent->year);
+    cal->set(UCAL_YEAR, parent->year());
     cal->set(UCAL_DAY_OF_YEAR, 1);
     auto end = std::unique_ptr<U_ICU_NAMESPACE::Calendar>(cal->clone());
-    end->set(UCAL_YEAR, parent->year + 1);
+    end->set(UCAL_YEAR, parent->year() + 1);
     auto bounds = this->Bounds().Size();
-    auto weeks = weeksInYear(parent->tz, UCAL_MONDAY, parent->year);
+    auto weeks = weeksInYear(parent->tz(), UCAL_MONDAY, parent->year());
     bounds.SetHeight(bounds.Height() / 7);
     bounds.SetWidth(bounds.Width() / weeks);
     for (; cal->before(*end, status); cal->add(UCAL_DAY_OF_YEAR, 1, status)) {
@@ -261,7 +260,7 @@ void DayPager::Draw(BRect updateRect) {
       if (parent->hasMessages[cal->getTime(status)]) {
         auto x = cal->get(UCAL_WEEK_OF_YEAR, status) - 1;
         auto year = cal->get(UCAL_YEAR_WOY, status);
-        if (year != parent->year)
+        if (year != parent->year())
           x = weeks - 1;
         auto y = (cal->get(UCAL_DAY_OF_WEEK, status) + 7 - UCAL_MONDAY) % 7;
         this->SetHighColor(ui_color(B_CONTROL_HIGHLIGHT_COLOR));
@@ -279,20 +278,21 @@ std::unique_ptr<U_ICU_NAMESPACE::Calendar> DayPager::dateLookup(float x,
   if (auto parent = dynamic_cast<DatePager *>(this->Parent())) {
     UErrorCode status = U_ZERO_ERROR;
     auto cal = std::unique_ptr<U_ICU_NAMESPACE::Calendar>(
-        U_ICU_NAMESPACE::Calendar::createInstance(parent->tz->clone(), status));
-    auto columns = weeksInYear(parent->tz, UCAL_MONDAY, parent->year);
+        U_ICU_NAMESPACE::Calendar::createInstance(parent->tz()->clone(),
+                                                  status));
+    auto columns = weeksInYear(parent->tz(), UCAL_MONDAY, parent->year());
     auto bounds = this->Bounds().Size();
     auto firstDay = cal->getFirstDayOfWeek(status);
     auto minDays = cal->getMinimalDaysInFirstWeek();
     cal->setFirstDayOfWeek(UCAL_MONDAY);
     cal->setMinimalDaysInFirstWeek(1);
     cal->clear();
-    cal->set(UCAL_YEAR_WOY, parent->year);
+    cal->set(UCAL_YEAR_WOY, parent->year());
     int32 week = (int32)(x * columns / bounds.Width()) + 1;
     int32 day = (int32)(y * 7 / bounds.Height()) + UCAL_MONDAY;
     cal->set(UCAL_WEEK_OF_YEAR, week);
     cal->set(UCAL_DAY_OF_WEEK, day);
-    if (cal->get(UCAL_YEAR, status) != parent->year || status != U_ZERO_ERROR)
+    if (cal->get(UCAL_YEAR, status) != parent->year() || status != U_ZERO_ERROR)
       return NULL;
     cal->setFirstDayOfWeek(firstDay);
     cal->setMinimalDaysInFirstWeek(minDays);
@@ -301,13 +301,11 @@ std::unique_ptr<U_ICU_NAMESPACE::Calendar> DayPager::dateLookup(float x,
   return NULL;
 }
 
-DatePager::DatePager(const BMessage &specifier, U_ICU_NAMESPACE::TimeZone *tz,
-                     int32 year)
+DatePager::DatePager(const BMessage &specifier, U_ICU_NAMESPACE::Calendar *when)
     :
     BGroupView(B_VERTICAL, 0),
     specifier(specifier),
-    tz(tz),
-    year(year) {}
+    when(when->clone()) {}
 
 DatePager::~DatePager() {}
 
@@ -322,8 +320,8 @@ void DatePager::AttachedToWindow() {
 }
 
 void DatePager::populateYears(bool force) {
-  auto years = years_in_set(this->tz, this->hasMessages);
-  years.insert(this->year);
+  auto years = yearsInSet(this->tz(), this->hasMessages);
+  years.insert(this->year());
   if (!force && this->yearPager->CountOptions() == years.size())
     return;
   while (this->yearPager->CountOptions() != 0)
@@ -333,7 +331,7 @@ void DatePager::populateYears(bool force) {
     str << y;
     this->yearPager->AddOption(str.String(), y);
   }
-  this->yearPager->SelectOptionFor(this->year);
+  this->yearPager->SelectOptionFor(this->year());
 }
 
 void DatePager::MessageReceived(BMessage *msg) {
@@ -341,7 +339,7 @@ void DatePager::MessageReceived(BMessage *msg) {
     this->resetQuery = resetter;
   } else if (double timestamp;
              msg->FindDouble("timestamp", &timestamp) == B_OK) {
-    auto [lo, hi] = tsBlock(this->tz, this->year, (int64)timestamp);
+    auto [lo, hi] = tsBlock(this->tz(), this->year(), (int64)timestamp);
     this->hasMessages.set(lo, hi, true);
     this->dayPager->Invalidate();
     this->populateYears();
@@ -350,9 +348,15 @@ void DatePager::MessageReceived(BMessage *msg) {
     if (int32 year; msg->FindInt32("be:value", &year) == B_OK) {
       this->resetQuery.SendMessage('STOP');
       this->resetQuery = BMessenger();
-      auto [yb, ye] = yearBlock(this->tz, year);
+      auto [yb, ye] = yearBlock(this->tz(), year);
       this->hasMessages.set(yb, ye, false);
-      this->year = year;
+      this->when->set(UCAL_YEAR, year);
+      UErrorCode status = U_ZERO_ERROR;
+      yb = this->when->getTime(status);
+      if (status != U_ZERO_ERROR) {
+        this->when->set(UCAL_DAY_OF_YEAR, 1);
+        yb = this->when->getTime(status);
+      }
       BMessage setter(B_SET_PROPERTY);
       setter.AddInt64("data", yb);
       setter.AddSpecifier("Date");
@@ -384,4 +388,13 @@ void DatePager::populate() {
   rq.AddInt32("limit", 1);
   // TODO: Remember how other subsystems message the database.
   BMessenger("application/x-vnd.habitat").SendMessage(&rq);
+}
+
+int32 DatePager::year() {
+  UErrorCode status = U_ZERO_ERROR;
+  return this->when->get(UCAL_YEAR, status);
+}
+
+const U_ICU_NAMESPACE::TimeZone *DatePager::tz() {
+  return &this->when->getTimeZone();
 }

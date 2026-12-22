@@ -206,9 +206,7 @@ void MainWindow::setDate(U_ICU_NAMESPACE::Calendar *calendar) {
     this->contents->SetExplicitPreferredSize(
         BSize(B_SIZE_UNLIMITED, B_SIZE_UNLIMITED));
     this->contents->SetExplicitMinSize(BSize(50.0f, 50.0f));
-    // TODO: pass calendar instead of just year.
-    this->pager =
-        new DatePager(spec, this->tz, this->calendar->get(UCAL_YEAR, status));
+    this->pager = new DatePager(spec, this->calendar);
     auto mainLayout = this->GetLayout();
     mainLayout->AddView(this->pager);
     mainLayout->AddView(this->contents);

@@ -5,6 +5,8 @@
 #include <OptionPopUp.h>
 #include <SupportDefs.h>
 #include <map>
+#include <unicode/calendar.h>
+#include <unicode/gregocal.h>
 #include <unicode/timezone.h>
 
 class RangeSet {
@@ -23,18 +25,19 @@ class DayPager;
 
 class DatePager : public BGroupView {
 public:
-  DatePager(const BMessage &specifier, U_ICU_NAMESPACE::TimeZone *tz, int32 year);
+  DatePager(const BMessage &specifier, U_ICU_NAMESPACE::Calendar *when);
   ~DatePager() override;
   void AttachedToWindow() override;
   void MessageReceived(BMessage *msg) override;
   void populate();
+  int32 year();
+  const U_ICU_NAMESPACE::TimeZone *tz();
 
 private:
   void populateYears(bool force = false);
   BMessage specifier;
   BMessenger resetQuery;
-  U_ICU_NAMESPACE::TimeZone *tz;
-  int32 year;
+  U_ICU_NAMESPACE::Calendar *when;
   RangeSet hasMessages;
   BOptionPopUp *yearPager = NULL;
   DayPager *dayPager = NULL;
